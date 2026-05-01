@@ -8,22 +8,26 @@ import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.entity.EnderDragon;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDeathEvent;
 import org.bukkit.event.player.PlayerPortalEvent;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.scheduler.BukkitTask;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class DragonEggPlugin extends JavaPlugin implements Listener {
 
-    // purple color matching Minecraft's DARK_PURPLE (#AA00AA)
     private static final TextColor PURPLE = TextColor.color(0xAA00AA);
 
     private boolean endLocked = false;
@@ -47,8 +51,17 @@ public class DragonEggPlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void onEntityDeath(EntityDeathEvent event) {
         if (!(event.getEntity() instanceof EnderDragon)) return;
-        if (contestActive) return; // already running (re-summon guard)
+        if (contestActive) return;
 
+        World endWorld = event.getEntity().getWorld();
+
+        // Remove the vanilla dragon egg block before it appears (1 tick delay)
+        getServer().getScheduler().runTaskLater(this, () -> removeVanillaEgg(endWorld), 1L);
+
+        // Give the egg to a random living player
+        giveEggToRandomPlayer();
+
+        // Title for everyone
         Title title = Title.title(
             Component.text("Ab jetzt geht's um das Drachen Ei")
                 .color(PURPLE)
@@ -73,6 +86,39 @@ public class DragonEggPlugin extends JavaPlugin implements Listener {
         startContestTimer();
     }
 
+    private void removeVanillaEgg(World world) {
+        // The dragon egg block spawns on top of the central bedrock fountain (~0, 63, 0)
+        for (int x = -3; x <= 3; x++) {
+            for (int z = -3; z <= 3; z++) {
+                for (int y = 55; y <= 75; y++) {
+                    Block block = world.getBlockAt(x, y, z);
+                    if (block.getType() == Material.DRAGON_EGG) {
+                        block.setType(Material.AIR);
+                    }
+                }
+            }
+        }
+    }
+
+    private void giveEggToRandomPlayer() {
+        List<Player> living = new ArrayList<>();
+        for (Player p : Bukkit.getOnlinePlayers()) {
+            if (!p.isDead()) living.add(p);
+        }
+        if (living.isEmpty()) return;
+
+        Player chosen = living.get(ThreadLocalRandom.current().nextInt(living.size()));
+        ItemStack egg = new ItemStack(Material.DRAGON_EGG);
+
+        // If inventory is full, drop the egg at their feet
+        if (!chosen.getInventory().addItem(egg).isEmpty()) {
+            chosen.getWorld().dropItemNaturally(chosen.getLocation(), egg);
+        }
+
+        chosen.sendMessage(Component.text("Du hast das Drachen Ei erhalten! Beschütze es!", PURPLE).decoration(TextDecoration.BOLD, true));
+        Bukkit.broadcast(Component.text("  " + chosen.getName() + " hat das Drachen Ei!", NamedTextColor.GOLD).decoration(TextDecoration.BOLD, true));
+    }
+
     @EventHandler
     public void onPlayerPortal(PlayerPortalEvent event) {
         if (!endLocked) return;
@@ -93,7 +139,6 @@ public class DragonEggPlugin extends JavaPlugin implements Listener {
             for (Player player : Bukkit.getOnlinePlayers()) {
                 boolean hasEgg = player.getInventory().contains(Material.DRAGON_EGG);
                 if (hasEgg) {
-                    // Refresh every second with a 3-second duration to avoid flicker
                     player.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, 60, 0, false, false));
                 } else {
                     player.removePotionEffect(PotionEffectType.GLOWING);
@@ -107,8 +152,8 @@ public class DragonEggPlugin extends JavaPlugin implements Listener {
             timeLeft--;
 
             if (timeLeft == 240 || timeLeft == 180 || timeLeft == 120 || timeLeft == 60 || timeLeft == 30) {
-                String min = timeLeft / 60 + " Minute" + (timeLeft / 60 > 1 ? "n" : "");
-                Bukkit.broadcast(Component.text("Noch " + min + " bis zum Ende des Contests!", PURPLE));
+                String time = timeLeft / 60 + " Minute" + (timeLeft / 60 > 1 ? "n" : "");
+                Bukkit.broadcast(Component.text("Noch " + time + " bis zum Ende des Contests!", PURPLE));
             } else if (timeLeft <= 10 && timeLeft > 0) {
                 Bukkit.broadcast(Component.text("Noch " + timeLeft + " Sekunde" + (timeLeft != 1 ? "n" : "") + "!", NamedTextColor.RED));
             }
@@ -152,7 +197,7 @@ public class DragonEggPlugin extends JavaPlugin implements Listener {
             Bukkit.broadcast(Component.text("Niemand hatte das Drachen Ei — kein Gewinner!", NamedTextColor.RED));
         }
 
-        // Kick all players except the winner after 5 seconds (let them see the title)
+        // Kick everyone except the winner after 5 seconds so they can see the title
         getServer().getScheduler().runTaskLater(this, () -> {
             String kickMsg = finalWinner != null
                 ? "Das Event ist vorbei. Gewinner: " + finalWinner.getName() + "!"
