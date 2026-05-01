@@ -2,8 +2,13 @@ package com.plugins.eventstart;
 
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
+import org.bukkit.Sound;
+import org.bukkit.boss.BarColor;
+import org.bukkit.boss.BarStyle;
+import org.bukkit.boss.BossBar;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.ConfigurationSection;
@@ -13,6 +18,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -27,6 +33,7 @@ public class EventStartPlugin extends JavaPlugin implements Listener {
     private boolean pvpEnabled = true;
     private boolean timerRunning = false;
     private BukkitTask countdownTask;
+    private BossBar bossBar;
 
     @Override
     public void onEnable() {
@@ -70,27 +77,68 @@ public class EventStartPlugin extends JavaPlugin implements Listener {
         timerRunning = true;
         pvpEnabled = false;
 
+        bossBar = Bukkit.createBossBar("⚔  Das Event startet in 10 Sekunden!  ⚔", BarColor.YELLOW, BarStyle.SOLID);
+        bossBar.setProgress(1.0);
+        Bukkit.getOnlinePlayers().forEach(bossBar::addPlayer);
+
         Bukkit.broadcast(Component.text("━━━━━━━━━━━━━━━━━━━━━━━", NamedTextColor.YELLOW));
         Bukkit.broadcast(Component.text("  Das Event startet in 10 Sekunden!", NamedTextColor.GOLD));
         Bukkit.broadcast(Component.text("  PvP ist deaktiviert!", NamedTextColor.RED));
         Bukkit.broadcast(Component.text("━━━━━━━━━━━━━━━━━━━━━━━", NamedTextColor.YELLOW));
 
+        // "ready" sound for all players at start
+        Bukkit.getOnlinePlayers().forEach(p ->
+            p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.8f, 0.8f));
+
         final int[] secondsLeft = {10};
 
         countdownTask = getServer().getScheduler().runTaskTimer(this, () -> {
             if (secondsLeft[0] > 0) {
-                NamedTextColor color = secondsLeft[0] <= 3 ? NamedTextColor.RED : NamedTextColor.YELLOW;
+                int s = secondsLeft[0];
+                boolean isLast3 = s <= 3;
+
+                // --- BossBar ---
+                bossBar.setProgress(s / 10.0);
+                if (isLast3) {
+                    bossBar.setColor(BarColor.RED);
+                    bossBar.setTitle("⚔  Noch " + s + " Sekunde" + (s == 1 ? "" : "n") + "!  ⚔");
+                } else {
+                    bossBar.setColor(BarColor.YELLOW);
+                    bossBar.setTitle("⚔  Das Event startet in " + s + " Sekunden!  ⚔");
+                }
+
+                // --- Title ---
+                NamedTextColor titleColor = isLast3 ? NamedTextColor.RED : NamedTextColor.YELLOW;
                 Title title = Title.title(
-                    Component.text(String.valueOf(secondsLeft[0])).color(color),
+                    Component.text(String.valueOf(s)).color(titleColor).decoration(TextDecoration.BOLD, true),
                     Component.text("Event startet gleich — PvP ist aus").color(NamedTextColor.GRAY),
-                    Title.Times.times(Duration.ofMillis(100), Duration.ofMillis(900), Duration.ofMillis(100))
+                    Title.Times.times(Duration.ofMillis(50), Duration.ofMillis(900), Duration.ofMillis(50))
                 );
-                Bukkit.getOnlinePlayers().forEach(p -> p.showTitle(title));
+
+                // --- Action bar ---
+                Component actionBar = isLast3
+                    ? Component.text("⚠  PvP startet in " + s + "s!  ⚠").color(NamedTextColor.RED).decoration(TextDecoration.BOLD, true)
+                    : Component.text("⚔  PvP startet in " + s + "s  ⚔").color(NamedTextColor.YELLOW);
+
+                // --- Sound: pitch rises each second, louder for last 3 ---
+                float pitch = isLast3 ? 1.4f + (3 - s) * 0.3f : 0.8f + (10 - s) * 0.04f;
+                float volume = isLast3 ? 1.5f : 1.0f;
+
+                for (Player p : Bukkit.getOnlinePlayers()) {
+                    p.showTitle(title);
+                    p.sendActionBar(actionBar);
+                    p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING, volume, pitch);
+                }
+
                 secondsLeft[0]--;
             } else {
                 countdownTask.cancel();
                 timerRunning = false;
                 pvpEnabled = true;
+
+                bossBar.removeAll();
+                bossBar = null;
+
                 giveKitToAll();
 
                 Bukkit.broadcast(Component.text("━━━━━━━━━━━━━━━━━━━━━━━", NamedTextColor.GREEN));
@@ -99,13 +147,26 @@ public class EventStartPlugin extends JavaPlugin implements Listener {
                 Bukkit.broadcast(Component.text("━━━━━━━━━━━━━━━━━━━━━━━", NamedTextColor.GREEN));
 
                 Title startTitle = Title.title(
-                    Component.text("START!").color(NamedTextColor.GREEN),
+                    Component.text("START!").color(NamedTextColor.GREEN).decoration(TextDecoration.BOLD, true),
                     Component.text("PvP ist jetzt aktiv!").color(NamedTextColor.RED),
-                    Title.Times.times(Duration.ofMillis(200), Duration.ofSeconds(3), Duration.ofMillis(500))
+                    Title.Times.times(Duration.ofMillis(100), Duration.ofSeconds(3), Duration.ofMillis(800))
                 );
-                Bukkit.getOnlinePlayers().forEach(p -> p.showTitle(startTitle));
+
+                for (Player p : Bukkit.getOnlinePlayers()) {
+                    p.showTitle(startTitle);
+                    p.sendActionBar(Component.empty());
+                    p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
+                }
             }
         }, 20L, 20L);
+    }
+
+    // Add newly joining players to the bossbar while countdown is active
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        if (bossBar != null) {
+            bossBar.addPlayer(event.getPlayer());
+        }
     }
 
     private void giveKitToAll() {
