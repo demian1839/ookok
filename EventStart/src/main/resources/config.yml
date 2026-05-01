@@ -1,0 +1,5 @@
+# EventStart Konfiguration
+# Das Kit wird automatisch über /kitedit gespeichert.
+# Standardmäßig ist kein Kit konfiguriert.
+
+kit: {}
