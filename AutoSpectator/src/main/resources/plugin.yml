@@ -1,0 +1,6 @@
+name: AutoSpectator
+version: 1.0.0
+main: com.plugins.autospectator.AutoSpectatorPlugin
+api-version: '1.21'
+description: Setzt tote Spieler automatisch in den Spectator-Modus
+author: Plugins

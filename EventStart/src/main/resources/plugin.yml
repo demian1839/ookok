@@ -1,0 +1,24 @@
+name: EventStart
+version: 1.0.0
+main: com.plugins.eventstart.EventStartPlugin
+api-version: '1.21'
+description: Event-Start Plugin mit Countdown, Kit und PvP-Kontrolle
+author: Plugins
+
+commands:
+  endeventstart:
+    description: Startet den 10-Sekunden Event-Countdown
+    usage: /endeventstart
+    permission: eventstart.use
+  kitedit:
+    description: Öffnet den Kit-Editor
+    usage: /kitedit
+    permission: eventstart.kitedit
+
+permissions:
+  eventstart.use:
+    description: Erlaubt /endeventstart
+    default: op
+  eventstart.kitedit:
+    description: Erlaubt /kitedit
+    default: op
